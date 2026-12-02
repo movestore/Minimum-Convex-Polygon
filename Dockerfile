@@ -2,10 +2,17 @@
 # MoveApps R-SHINY SDK
 ########################################################################################################################
 
-FROM rocker/geospatial:4.5.1
+FROM rocker/geospatial:4.6.1
 
 LABEL org.opencontainers.image.authors="us@couchbits.com"
 LABEL org.opencontainers.image.vendor="couchbits GmbH"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+# rocker dropped cmake from `geospatial` in 4.5.3. Packages that build a vendored C++ dependency
+# need it -- e.g. s2 builds Abseil with it, and without s2 neither sf nor move2 install.
+    cmake \
+# clean-up
+    && apt-get clean
 
 # Security Aspects
 # Create a non-root user
@@ -31,24 +38,6 @@ RUN adduser --disabled-password \
 RUN install -d -o moveapps -g staff $HOME/co-pilot-r
 # create cache-directory for renv with correct ownership
 RUN install -d -o moveapps -g staff $HOME/.cache/R
-
-# Install Google Chrome for webshot2/chromote (PNG export of leaflet maps).
-# Note: Ubuntu's `chromium` package is a snap stub that does not work in
-# containers; we install Chrome from Google's APT repo instead.
-# chromote auto-detects /usr/bin/google-chrome. Its default_chrome_args() only
-# adds --no-sandbox/--disable-dev-shm-usage when it recognises the container
-# (/.dockerenv or "docker" in /proc/self/cgroup), which the MoveApps runtime
-# does not provide -- ShinyModule.R therefore sets those flags explicitly.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        wget gnupg ca-certificates \
-    && wget -qO- https://dl-ssl.google.com/linux/linux_signing_key.pub \
-        | gpg --dearmor -o /usr/share/keyrings/google-linux.gpg \
-    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-linux.gpg] https://dl.google.com/linux/chrome/deb/ stable main" \
-        > /etc/apt/sources.list.d/google-chrome.list \
-    && apt-get update && apt-get install -y --no-install-recommends \
-        google-chrome-stable \
-    && rm -rf /var/lib/apt/lists/*
-
 USER $USER
 WORKDIR $HOME/co-pilot-r
 
@@ -68,7 +57,7 @@ RUN R -e 'renv::restore(confirm = FALSE)'
 
 # copy the SDK
 # glob patterns to use conditional copy
-COPY --chown=$UID:$GID sr[c]/ap[p]/* ./src/
+COPY --chown=$UID:$GID sr[c]/ap[p]/* ./src/app/
 COPY --chown=$UID:$GID data/ ./data/
 COPY --chown=$UID:$GID sdk.R ShinyModule.R .env start-process.sh ./
 
